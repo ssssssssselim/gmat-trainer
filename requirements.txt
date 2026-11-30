@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+sympy
+beautifulsoup4
+lxml
+pypdf
+pdfplumber
+pytest
+httpx

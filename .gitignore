@@ -1,0 +1,12 @@
+node_modules/
+.venv/
+data/*.db
+data/*.db-*
+data/working/
+live/
+pipeline/cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+web/dist/
