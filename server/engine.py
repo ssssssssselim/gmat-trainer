@@ -23,6 +23,7 @@ EXAM_POOLS = ("fresh", "reserve")
 PRACTICE_POOLS = ("fresh", "practice_used", "exam_used", "burned")
 GRID = [x / 10 for x in range(-40, 41)]  # theta grid for EAP
 TOP_K = 5
+SET_CAP = {"RC": 4, "MSR": 3}
 HELP_LEVELS = 3
 
 
@@ -513,8 +514,11 @@ def _choose(con, state: dict, code: str, s: dict) -> str | None:
         for r in rows:
             sets.setdefault(r["set_id"], []).append(r)
         room = n - pos
-        sizes = {sid: con.execute("SELECT COUNT(*) FROM items WHERE set_id=?", (sid,)).fetchone()[0] for sid in sets}
-        whole = [sid for sid, m in sets.items() if len(m) == sizes[sid] and sizes[sid] <= room]
+        full = {sid: con.execute("SELECT COUNT(*) FROM items WHERE set_id=?", (sid,)).fetchone()[0] for sid in sets}
+        # The exam shows 3–4 questions per passage and 3 per Multi-Source set; bank sets can hold more.
+        cap = SET_CAP[t]
+        sizes = {sid: min(k, cap) for sid, k in full.items()}
+        whole = [sid for sid, m in sets.items() if len(m) == full[sid] and sizes[sid] <= room]
         if code == "V":
             rc_left = sum(1 for x in plan[pos:] if x == "RC")
             target = max(2, round((14 - sum(1 for i in s["items"] if _type(con, i) == "RC")) / max(1, rc_left)))
@@ -527,6 +531,11 @@ def _choose(con, state: dict, code: str, s: dict) -> str | None:
             else:
                 pick = rng.choice(whole)
             members = sorted(sets[pick], key=lambda r: r["set_pos"])
+            members, extra = members[:sizes[pick]], members[sizes[pick]:]
+            if state["mode"] == "exam":
+                # The passage has now been seen, so its unshown questions can't appear in a later sim.
+                for r in extra:
+                    con.execute("INSERT INTO exposures(item_id, run_id, mode) VALUES (?,?,?)", (r["id"], None, "exam"))
             s["queue"] = [r["id"] for r in members[1:]]
             # The set takes the plan places after it; push the remaining plan back by its length.
             plan[pos + 1:pos + 1] = [t + "+"] * (len(members) - 1)

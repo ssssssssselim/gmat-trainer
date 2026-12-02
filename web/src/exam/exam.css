@@ -142,3 +142,15 @@
 .calc-k.o { background: rgb(230, 70, 80); color: #fff; font-size: 16px; }
 .calc-k.tall { grid-row: span 2; }
 .calc-k:active { filter: brightness(0.85); }
+
+/* Multi-Source Reasoning tabs, Table Analysis sort, Graphics Interpretation menus */
+.ex-tab-bar { display: flex; gap: 2px; border-bottom: 1px solid #888; margin-bottom: 12px; }
+.ex-tab-bar button { font: 15px Tahoma, sans-serif; padding: 6px 14px; border: 1px solid #888; border-bottom: 0; background: #e4e4e4; cursor: pointer; border-radius: 3px 3px 0 0; }
+.ex-tab-bar button.on { background: #fff; font-weight: 700; position: relative; top: 1px; }
+.ex-tab-body table { border-collapse: collapse; margin: 8px 0; }
+.ex-tab-body td, .ex-tab-body th { border: 1px solid #000; padding: 3px 8px; }
+.ex-ta { margin: 10px 0 16px; }
+.ex-ta-sort { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.ex-ta-sort select, .ex-gi select { font: 15px Tahoma, sans-serif; padding: 1px 4px; }
+.ex-gi p { margin: 0 0 14px; line-height: 1.6; }
+math { font-size: 1.05em; }

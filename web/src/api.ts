@@ -13,6 +13,11 @@ export type Item = {
     option_headers?: string[]
     options?: string[][]
     stem_after_html?: string
+    grid?: 'rows'
+    dropdowns?: string[][]
+    gi_html?: string
+    tabs?: { title: string; html: string }[]
+    ta_sort?: { labels: string[]; views: string[] }
   }
   set_id?: string | null
   set_pos?: number | null
