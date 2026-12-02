@@ -33,7 +33,7 @@ export type Help = {
   levels?: number
   topic?: string | null
   concept?: string | null
-  approach_html?: string | null
+  hint?: string | null
   explanation_html?: string | null
 }
 

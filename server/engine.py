@@ -23,7 +23,7 @@ EXAM_POOLS = ("fresh", "reserve")
 PRACTICE_POOLS = ("fresh", "practice_used", "exam_used", "burned")
 GRID = [x / 10 for x in range(-40, 41)]  # theta grid for EAP
 TOP_K = 5
-HELP_LEVELS = 2
+HELP_LEVELS = 3
 
 
 class EngineError(Exception):
@@ -189,12 +189,12 @@ def _view(con, run_id: int, state: dict) -> dict:
 
 
 def _help(con, iid: str, level: int) -> dict:
-    """Practice help layers: 1 = topic and concept (a nudge), 2 = the book's full explanation.
-    Written hints and approaches (between the two) are not authored yet; the first paragraph of the
-    book explanation usually solves the problem, so it is not offered as a hint."""
+    """Practice help layers: 1 = topic and concept, 2 = Claude's hint (a nudge), 3 = the book's explanation."""
     full = public_item(con, iid, with_answer=True)
     out = {"level": level, "levels": HELP_LEVELS, "topic": full["topic"], "concept": full["concept"]}
     if level >= 2:
+        out["hint"] = item_row(con, iid)["hint"]
+    if level >= 3:
         out["explanation_html"] = full["explanation_html"]
         out["wrong_analysis"] = full["wrong_analysis"]
     return out

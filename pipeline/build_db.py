@@ -179,6 +179,9 @@ def main() -> int:
     DB.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB)
     con.executescript((ROOT / "pipeline" / "schema.sql").read_text())
+    cols = {r[1] for r in con.execute("PRAGMA table_info(items)")}
+    if "hint" not in cols:  # databases built before hints existed
+        con.execute("ALTER TABLE items ADD COLUMN hint TEXT")
     existing = dict(con.execute("SELECT id, pool FROM items"))
     with con:
         for sid in sorted({i["set_id"] for i in items if i.get("set_id")}):
@@ -216,6 +219,10 @@ def main() -> int:
                  json.dumps(content_of(it), ensure_ascii=False), json.dumps(it["answer"]),
                  it.get("explanation_html"), it["page"], it["expl_page"], it["norm_text"], pool,
                  it["verify_status"]))
+        hints_path = ROOT / "pipeline" / "hints" / "hints.json"
+        if hints_path.exists():
+            for iid, h in json.loads(hints_path.read_text()).items():
+                con.execute("UPDATE items SET hint=? WHERE id=?", (h, iid))
         import_archive(con)
     summary = con.execute("SELECT type, difficulty, pool, COUNT(*) FROM items GROUP BY 1,2,3 ORDER BY 1,2,3").fetchall()
     con.close()

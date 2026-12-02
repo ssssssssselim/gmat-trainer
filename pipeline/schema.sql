@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS items (
   answer_json   TEXT NOT NULL,                -- "B" or [i, j] for TPA
   explanation_html TEXT,
   wrong_analysis_json TEXT,                   -- Claude's analysis of wrong options (Quant/DI), labelled as such
+  hint          TEXT,                         -- Claude's practice hint (a nudge, not the answer)
   page          INTEGER,
   expl_page     INTEGER,
   norm_text     TEXT NOT NULL,                -- normalised text, for de-duplication and the burn check

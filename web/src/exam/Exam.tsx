@@ -298,8 +298,9 @@ function PracticePanel({ v, onHelp, tags, setTags }: {
     <>
       {h && !v.revealed && (
         <div className="px-panel">
-          <h4>Help {h.level} of {h.levels ?? 2}{h.level < (h.levels ?? 2) && <button style={{ marginLeft: 10 }} onClick={onHelp}>Show the book explanation</button>}</h4>
+          <h4>Help {h.level} of {h.levels ?? 3}{h.level < (h.levels ?? 3) && <button style={{ marginLeft: 10 }} onClick={onHelp}>{h.level === 1 ? 'Show a hint' : 'Show the book explanation'}</button>}</h4>
           {h.topic && <p>Topic: {h.topic}{h.concept ? ` · ${h.concept}` : ''}</p>}
+          {h.hint && <p><b>Hint</b> <span style={{ color: '#666', fontSize: 13 }}>(written by Claude)</span><br />{h.hint}</p>}
           {h.explanation_html && <><p><b>Book explanation</b></p><Html html={h.explanation_html} /></>}
         </div>
       )}
