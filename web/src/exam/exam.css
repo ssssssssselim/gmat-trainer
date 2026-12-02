@@ -127,3 +127,18 @@
 .ex-opt.px-chosen-wrong .ex-opt-text { outline: 2px solid rgb(210, 0, 0); outline-offset: 2px; }
 .px-paused { position: absolute; inset: 0; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; z-index: 5; }
 .px-error { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); background: #fff3cd; border: 1px solid #c9a400; padding: 6px 12px; font-size: 14px; z-index: 20; }
+
+/* Data Insights calculator */
+.calc { position: fixed; z-index: 30; width: 230px; background: rgb(60, 105, 150); border: 2px solid #d8d8d8; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,.4); outline: none; }
+.calc-title { display: flex; justify-content: space-between; align-items: center; color: #fff; padding: 6px 8px; cursor: move; font: 15px Tahoma, sans-serif; touch-action: none; }
+.calc-title button { width: 22px; height: 22px; border-radius: 50%; border: 0; background: #fff; color: rgb(60, 105, 150); font: 700 16px/1 Arial; cursor: pointer; }
+.calc-body { margin: 0 6px 6px; background: rgb(200, 40, 50); border-radius: 4px; padding: 10px 9px 12px; }
+.calc-screen { background: #fff; height: 30px; margin-bottom: 12px; text-align: right; font: 22px/30px "Courier New", monospace; padding: 0 6px; position: relative; }
+.calc-m { position: absolute; left: 5px; top: 0; font-size: 11px; line-height: 14px; }
+.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 24px; gap: 9px 10px; }
+.calc-k { border: 0; border-radius: 3px; font: 13px Arial, sans-serif; cursor: pointer; }
+.calc-k.d { background: #f2f2f2; color: #000; }
+.calc-k.f { background: rgb(150, 25, 35); color: #fff; font-size: 11px; }
+.calc-k.o { background: rgb(230, 70, 80); color: #fff; font-size: 16px; }
+.calc-k.tall { grid-row: span 2; }
+.calc-k:active { filter: brightness(0.85); }

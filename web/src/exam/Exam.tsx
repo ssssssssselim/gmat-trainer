@@ -4,6 +4,7 @@ import { ItemView, isComplete } from './ItemView'
 import { Footer, Header, Html, Icon, Modal, WhiteboardIcon, fmtClock, useCountdown, type FootButton } from './parts'
 import { INSTRUCTIONS, BREAK_OFFER, BREAK_ON } from './copy'
 import { PhotoQR } from './PhotoQR'
+import { Calculator } from './Calculator'
 import './exam.css'
 
 const ORDERS: Section[][] = [
@@ -21,6 +22,7 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
   const [err, setErr] = useState<string | null>(null)
   const [orderPick, setOrderPick] = useState(0)
   const [tags, setTags] = useState<{ confidence?: string; miss_reason?: string }>({})
+  const [calc, setCalc] = useState(false)
   const warned = useRef<Record<string, boolean>>({})
 
   const apply = useCallback((nv: RunView) => {
@@ -68,7 +70,7 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
     v.section === 'DI' && ['item', 'review_item'].includes(v.phase) ? (
       <div className="ex-sub-tools" style={{ left: 15 + (v.section_name?.length ?? 0) * 8.2 + 14 }}>
         <button title="Whiteboard"><WhiteboardIcon /></button>
-        <button title="Calculator"><Icon name="calculator" /></button>
+        <button title="Calculator" onClick={() => setCalc((c) => !c)}><Icon name="calculator" /></button>
       </div>
     ) : (
       <div className="ex-sub-tools" style={{ left: 15 + (v.section_name?.length ?? 0) * 8.2 + 14 }}>
@@ -226,6 +228,7 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
         {v.paused && <div className="px-paused">Paused. The clock has stopped.</div>}
       </main>
       {footer}
+      {calc && v.section === 'DI' && ['item', 'review_item'].includes(v.phase) && <Calculator onClose={() => setCalc(false)} />}
       {err && <div className="px-error" onClick={() => setErr(null)}>{err}</div>}
       {dialog === 'confirm' && (
         <Modal title="Response Confirmation" buttons={[
