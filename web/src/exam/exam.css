@@ -1,0 +1,129 @@
+/* Exam interface. Measurements taken from the Official Practice Exam screens (1440×900):
+   header 79px (dark band 48px, blue band 31px), control bar 40px, Tahoma 16px, content inset 24px. */
+
+.ex {
+  --ex-dark: rgb(60, 55, 55);
+  --ex-blue: rgb(10, 140, 189);
+  --ex-yellow: rgb(255, 206, 0);
+  --ex-link: rgb(100, 149, 237);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #000;
+  font: 16px/normal Tahoma, Geneva, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* header */
+.ex-head { flex: 0 0 79px; position: relative; background: var(--ex-dark); color: #fff; }
+.ex-title { position: absolute; left: 10px; top: 15px; white-space: nowrap; }
+.ex-title .ex-dash { margin-left: 4px; }
+.ex-title .ex-candidate { margin-left: 10px; }
+.ex-timer { position: absolute; right: 11px; top: 3px; color: var(--ex-yellow); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.ex-timer .ex-ico { fill: var(--ex-yellow); }
+.ex-timer button { background: none; border: 0; padding: 0; cursor: pointer; display: flex; }
+.ex-timer.hidden .ex-time { visibility: hidden; }
+.ex-info { position: absolute; right: 15px; top: 27px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ex-info .ex-edits { color: var(--ex-yellow); }
+.ex-mark { background: none; border: 0; padding: 0 2px; cursor: pointer; display: flex; }
+.ex-mark .ex-ico { width: 18px; height: 18px; fill: #fff; }
+.ex-sub { position: absolute; left: 0; right: 0; bottom: 0; height: 31px; background: var(--ex-blue); }
+.ex-sub-name { position: absolute; left: 15px; top: 10px; line-height: 14px; }
+.ex-sub-tools { position: absolute; top: 4px; display: flex; gap: 4px; }
+.ex-sub-tools button { background: none; border: 0; padding: 1px 6px; cursor: pointer; display: flex; align-items: center; }
+.ex-sub-tools .ex-ico { width: 20px; height: 20px; fill: #fff; }
+
+/* content */
+.ex-body { flex: 1 1 auto; overflow-y: auto; position: relative; }
+.ex-page { padding: 24px; }
+.ex-centre-title { text-align: center; font-weight: 700; font-size: 16px; margin: 0 0 20px; }
+.ex-page p { margin: 0 0 18px; }
+.ex-page ul { margin: 0 0 18px; }
+.ex-red { color: rgb(255, 0, 0); }
+
+/* control bar */
+.ex-foot { flex: 0 0 40px; position: relative; background: var(--ex-blue); color: #fff; font-family: Arial, sans-serif; }
+.ex-foot-left, .ex-foot-right { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; }
+.ex-foot-left { left: 21px; gap: 4px; }
+.ex-foot-right { right: 23px; gap: 18px; }
+.ex-btn { background: none; border: 0; color: #fff; font: 16px Arial, sans-serif; display: flex; align-items: center; gap: 10px; padding: 1px 6px; height: 37px; cursor: pointer; }
+.ex-btn:disabled { opacity: 0.5; cursor: default; }
+.ex-btn .ex-ico { width: 20px; height: 20px; fill: #fff; }
+.ex-btn u { text-decoration: underline; }
+.ex-ico { width: 18px; height: 18px; display: block; }
+
+/* questions */
+.ex-stem { margin: 10px 0 25px; line-height: 1.25; }
+.ex-stem p { margin: 0 0 12px; }
+.ex-stem img, .ex-opt img, .ex-passage img, .ex-tpa img { vertical-align: middle; }
+.ex-stem figure { margin: 10px 0; }
+.ex-stem table { border-collapse: collapse; margin: 8px 0; }
+.ex-stem td, .ex-stem th { border: 1px solid #000; padding: 3px 8px; }
+.ex-stem ol.upper-roman { list-style: upper-roman; margin: 6px 0 6px 28px; padding: 0; }
+.ex-opts { margin: 0; }
+.ex-opt { display: flex; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.ex-opt input { margin: 6px 21px 0 21px; flex: none; }
+.ex-opt-text { line-height: 1.25; padding: 2px 0 5px; }
+.ex-opt-text p { margin: 0; }
+.ex-statements { margin: -10px 0 25px; }
+.ex-statement { display: flex; gap: 24px; margin: 0 0 14px 16px; line-height: 1.25; }
+.ex-statement p { margin: 0; }
+
+/* RC: passage left, question right */
+.ex-split { position: absolute; inset: 0; display: flex; }
+.ex-split > .ex-pane { flex: 1 1 50%; overflow-y: auto; padding: 24px; }
+.ex-split > .ex-divider { flex: 0 0 4px; background: rgb(190, 190, 190); }
+.ex-passage { line-height: 1.35; }
+.ex-passage p { margin: 0 0 14px; }
+.ex-passage.lines p { margin: 0; }
+.ex-passage.lines .label { display: inline-block; width: 3em; color: #555; font-size: 13px; }
+.ex-passage:not(.lines) .label { display: none; }
+
+/* Two-Part Analysis */
+.ex-tpa { border-collapse: collapse; margin: 6px 0 0; }
+.ex-tpa th, .ex-tpa td { border: 1px solid #000; padding: 6px 10px; text-align: left; vertical-align: middle; }
+.ex-tpa th.c, .ex-tpa td.c { width: 3.2em; text-align: center; padding: 6px 4px; }
+.ex-tpa th { font-weight: 400; }
+.ex-tpa td.c input { margin: 0; }
+
+/* modal (Response Confirmation and similar) */
+.ex-modal-back { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.ex-modal { width: 450px; background: #fff; border: 1px solid #333; box-shadow: 0 0 9px 3px rgba(0, 0, 0, 0.5); font-size: 14px; }
+.ex-modal-title { background: var(--ex-blue); color: #fff; padding: 7px 10px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+.ex-modal-body { padding: 16px 20px 6px; display: flex; gap: 10px; }
+.ex-modal-body .ex-ico { width: 16px; height: 16px; fill: var(--ex-blue); flex: none; margin-top: 2px; }
+.ex-modal-body p { margin: 0 0 10px; }
+.ex-modal-btns { display: flex; justify-content: center; gap: 40px; padding: 8px 0 18px; }
+.ex-modal-btns button { min-width: 56px; padding: 3px 14px; font: 13px Tahoma, sans-serif; background: #f2f2f2; border: 1px solid #555; cursor: pointer; }
+.ex-modal-btns button u { text-decoration: underline; }
+
+/* section order */
+.ex-order-grid { display: grid; grid-template-columns: repeat(3, max-content); grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 18px 120px; justify-content: center; margin: 26px 0 30px; }
+.ex-order-opt { display: flex; gap: 16px; align-items: center; cursor: pointer; line-height: 1.15; }
+
+/* review centre */
+.ex-rc h2 { font-size: 24px; margin: 20px 0 20px 1px; }
+.ex-rc-text { margin: 0 25px 29px 1px; max-width: 1322px; }
+.ex-rc-tables { display: flex; gap: 25px; align-items: flex-start; margin-left: 16px; }
+.ex-rc-table { border-collapse: collapse; border: 1.5px solid #000; }
+.ex-rc-table th { background: var(--ex-blue); color: #fff; font-size: 20px; font-weight: 400; padding: 0 10px; border: 1px solid #000; }
+.ex-rc-table td { border: 1px solid #000; text-align: center; height: 24px; font-size: 13px; font-weight: 700; }
+.ex-rc-table tr:nth-child(even) td { background: rgb(211, 211, 211); }
+.ex-rc-table button { background: none; border: 0; color: var(--ex-link); text-decoration: underline; font: 700 13px Tahoma, sans-serif; cursor: pointer; width: 100%; }
+.ex-rc-table .ex-ico { margin: 0 auto; width: 14px; height: 14px; fill: #000; }
+
+/* practice additions (not part of the exam look) */
+.px-panel { margin: 26px 0 0; border-top: 2px solid var(--ex-blue); padding-top: 14px; font-size: 15px; line-height: 1.4; user-select: text; -webkit-user-select: text; }
+.px-panel h4 { margin: 0 0 8px; font-size: 15px; }
+.px-right { color: rgb(0, 128, 0); font-weight: 700; }
+.px-wrong { color: rgb(200, 0, 0); font-weight: 700; }
+.px-tags { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; align-items: center; }
+.px-tags button { font: 13px Tahoma, sans-serif; padding: 3px 9px; border: 1px solid #888; background: #fff; border-radius: 3px; cursor: pointer; }
+.px-tags button.on { background: var(--ex-blue); color: #fff; border-color: var(--ex-blue); }
+.ex-opt.px-correct .ex-opt-text { outline: 2px solid rgb(0, 150, 0); outline-offset: 2px; }
+.ex-opt.px-chosen-wrong .ex-opt-text { outline: 2px solid rgb(210, 0, 0); outline-offset: 2px; }
+.px-paused { position: absolute; inset: 0; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; z-index: 5; }
+.px-error { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); background: #fff3cd; border: 1px solid #c9a400; padding: 6px 12px; font-size: 14px; z-index: 20; }
