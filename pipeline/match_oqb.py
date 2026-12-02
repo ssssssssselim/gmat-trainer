@@ -19,6 +19,7 @@ import lxml.html
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "pipeline" / "out"
 REVIEW = ROOT / "pipeline" / "review"
+LETTERS_ = "ABCDE"
 FAMILY = {"PS": "PS", "DS": "DS", "CR": "CR", "RC": "RC", "TPA": "TPA", "MSR": "MSR", "TA": "TA", "GI": "GI"}
 
 
@@ -59,6 +60,23 @@ def main() -> int:
             expl_cache[k] = words(it.get("explanation_html"))[:1500]
         return expl_cache[k]
 
+    def akey(it):
+        a = it.get("answer")
+        if isinstance(a, str) and it.get("choices") and a in LETTERS_:
+            w = words(it["choices"][LETTERS_.index(a)]) if LETTERS_.index(a) < len(it["choices"]) else ""
+            return ("t", w) if w else ("l", a)
+        return ("l", json.dumps(a))
+
+    def same_answer(q, b):
+        """Same letter, or the same right answer by wording (the bank may shuffle the choices)."""
+        if q.get("answer") is None or b.get("answer") is None:
+            return False
+        if q["answer"] == b["answer"]:
+            return True
+        kq, kb = akey(q), akey(b)
+        return kq[0] == "t" and kb[0] == "t" and bool(kq[1]) and kq[1] == kb[1]
+
+    pairs = []
     for q in bank:
         s = sig(q)
         cands = by_type.get(q["type"], [])
@@ -71,30 +89,38 @@ def main() -> int:
                 continue
             scored.append((sm.ratio(), b))
         scored.sort(key=lambda x: -x[0])
-        # Twin questions share wording (e.g. "Which fraction is greatest?"), so look at the top few by stem,
-        # then use the explanation's wording and the answer to pick the right one.
-        best, best_key, detail = None, None, None
         for st, b in scored[:6]:
             em = difflib.SequenceMatcher(None, ew(q), ew(b), autojunk=False).ratio() if ew(q) and ew(b) else 0.0
-            same = q.get("answer") is not None and q.get("answer") == b.get("answer")
-            ok = same and (st >= 0.8 or em >= 0.85)
-            key = (ok, same, max(st, em))
-            if best_key is None or key > best_key:
-                best, best_key, detail = b, key, (round(st, 3), round(em, 3))
-        if best is not None and best_key[0]:
-            matches[q["oqb_code"]] = {"book_no": best["book_no"], "stem": detail[0], "expl": detail[1]}
-            used[best["book_no"]] += 1
-        else:
+            same = same_answer(q, b)
+            ok = (same and (st >= 0.8 or em >= 0.85)) or (st >= 0.97 and em >= 0.95)
+            pairs.append((ok, same, max(st, em), q["oqb_code"], b["book_no"], round(st, 3), round(em, 3)))
+    # One-to-one: take the strongest pairs first so a twin can't steal another question's partner.
+    pairs.sort(reverse=True)
+    taken_q, taken_b = set(), set()
+    for ok, same, sc, qc, bn, st, em in pairs:
+        if not ok or qc in taken_q or bn in taken_b:
+            continue
+        matches[qc] = {"book_no": bn, "stem": st, "expl": em, "same_answer": same}
+        taken_q.add(qc)
+        taken_b.add(bn)
+        used[bn] += 1
+    best_of = {}
+    for ok, same, sc, qc, bn, st, em in pairs:
+        if qc not in taken_q and qc not in best_of:
+            best_of[qc] = (bn, st, em)
+    for q in bank:
+        if q["oqb_code"] not in taken_q:
             unmatched.append(q["oqb_code"])
-            if best is not None and max(detail) >= 0.6:
-                weak.append((q["oqb_code"], best["book_no"], detail))
+            bo = best_of.get(q["oqb_code"])
+            if bo and max(bo[1], bo[2]) >= 0.6:
+                weak.append((q["oqb_code"], bo[0], [bo[1], bo[2]]))
     # answer agreement for matched pairs
     bmap = {b["book_no"]: b for b in book}
     disagree = []
     for q in bank:
         m = matches.get(q["oqb_code"])
         if m and q.get("answer") is not None and bmap[m["book_no"]].get("answer") is not None:
-            if q["answer"] != bmap[m["book_no"]]["answer"]:
+            if not m.get("same_answer"):
                 disagree.append((q["oqb_code"], m["book_no"], q["answer"], bmap[m["book_no"]]["answer"]))
     dup = [n for n, k in used.items() if k > 1]
     missing = sorted(set(b["book_no"] for b in book) - set(used))

@@ -37,6 +37,8 @@ def public_item(con, item_id: str, with_answer: bool = False) -> dict:
         meta = json.loads(s["meta_json"] or "{}")
         out["passage_html"] = s["passage_book_html"] if meta.get("line_refs") else s["passage_html"]
         out["passage_lines"] = bool(meta.get("line_refs"))
+        if s["tabs_json"]:  # Multi-Source Reasoning sources
+            out["content"]["tabs"] = json.loads(s["tabs_json"])
         out["set_size"] = con.execute("SELECT COUNT(*) FROM items WHERE set_id = ?", (r["set_id"],)).fetchone()[0]
     if with_answer:
         out["answer"] = json.loads(r["answer_json"])
