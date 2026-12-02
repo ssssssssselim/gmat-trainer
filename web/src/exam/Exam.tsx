@@ -3,6 +3,7 @@ import { api, SECTION_NAMES, type Choice, type RunView, type Section } from '../
 import { ItemView, isComplete } from './ItemView'
 import { Footer, Header, Html, Icon, Modal, WhiteboardIcon, fmtClock, useCountdown, type FootButton } from './parts'
 import { INSTRUCTIONS, BREAK_OFFER, BREAK_ON } from './copy'
+import { PhotoQR } from './PhotoQR'
 import './exam.css'
 
 const ORDERS: Section[][] = [
@@ -11,7 +12,7 @@ const ORDERS: Section[][] = [
 const CONFIDENCE = ['Sure', 'Fairly sure', 'Guess']
 const MISS = ['Concept gap', 'Misread', 'Careless slip', 'Too slow', 'Trap answer', 'Ran out of time']
 
-type Dialog = null | 'confirm' | 'required' | 'end_review' | 'five_min' | 'edit' | 'quit'
+type Dialog = null | 'confirm' | 'required' | 'end_review' | 'five_min' | 'edit' | 'quit' | 'photo'
 
 export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
   const [v, setV] = useState<RunView | null>(null)
@@ -82,6 +83,9 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
     ? [{ label: 'Help', icon: 'help', onClick: () => act('help') }]
     : []
   const quitBtn: FootButton[] = practice ? [{ label: 'Save for Later', k: 'S', icon: 'save', onClick: () => setDialog('quit') }] : []
+  const photoBtn: FootButton[] = practice && v.phase === 'item' && v.section !== 'V'
+    ? [{ label: 'Photo', k: 'o', icon: 'save', onClick: () => setDialog('photo') }]
+    : []
 
   let body: React.ReactNode = null
   let header: React.ReactNode = null
@@ -146,7 +150,7 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
         setDialog('confirm')
       }
       footer = (
-        <Footer left={[...helpBtn, ...pauseBtn, ...quitBtn]}
+        <Footer left={[...helpBtn, ...pauseBtn, ...photoBtn, ...quitBtn]}
           right={[inReview
             ? { label: 'Review Center', k: 'R', icon: 'collection', iconAfter: true, onClick: next }
             : { label: 'Next', icon: 'next', iconAfter: true, onClick: next }]} />
@@ -260,6 +264,12 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
           <p>You have five (5) minutes remaining in this section.</p>
         </Modal>
       )}
+      {dialog === 'photo' && v.item && (
+        <Modal title="Working Photo" buttons={[{ label: 'Done', onClick: () => setDialog(null) }]} onClose={() => setDialog(null)}>
+          <p>Scan with your phone (same Wi-Fi). Photos go to this question.</p>
+          <PhotoQR runId={v.run_id} itemId={v.item.id} />
+        </Modal>
+      )}
       {dialog === 'quit' && (
         <Modal title="End Practice" buttons={[
           { label: 'Yes', onClick: () => { setDialog(null); act('quit') } },
@@ -285,9 +295,8 @@ function PracticePanel({ v, onHelp, tags, setTags }: {
     <>
       {h && !v.revealed && (
         <div className="px-panel">
-          <h4>Help {h.level} of 3{h.level < 3 && <button style={{ marginLeft: 10 }} onClick={onHelp}>More help</button>}</h4>
+          <h4>Help {h.level} of {h.levels ?? 2}{h.level < (h.levels ?? 2) && <button style={{ marginLeft: 10 }} onClick={onHelp}>Show the book explanation</button>}</h4>
           {h.topic && <p>Topic: {h.topic}{h.concept ? ` · ${h.concept}` : ''}</p>}
-          {h.approach_html && <><p><b>Approach</b></p><Html html={h.approach_html} /></>}
           {h.explanation_html && <><p><b>Book explanation</b></p><Html html={h.explanation_html} /></>}
         </div>
       )}
@@ -351,6 +360,13 @@ function ScoreReport({ v }: { v: RunView }) {
       {!s?.calibrated && (
         <p style={{ textAlign: 'center', fontSize: 14 }}>These scores are estimates. They become calibrated once your Official
           Practice Exam results are paired with sims taken close to them.</p>
+      )}
+      {v.sections.some((c) => c !== 'V') && (
+        <div style={{ margin: '28px auto', maxWidth: 520, textAlign: 'center' }}>
+          <p><b>Upload your working.</b> Scan this with your phone (same Wi-Fi) and photograph each page of your whiteboard or
+            paper. Keep the question number visible, highlighted in orange at the top left, so each photo can be matched.</p>
+          <PhotoQR runId={v.run_id} />
+        </div>
       )}
       <p style={{ textAlign: 'center' }}><a href={`#/review/${v.run_id}`}>Review this run question by question</a></p>
     </div>

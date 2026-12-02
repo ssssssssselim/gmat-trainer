@@ -19,12 +19,14 @@ def client(tmp_path, monkeypatch):
     with sqlite3.connect(db) as con:  # start from a clean history
         con.executescript("DELETE FROM responses; DELETE FROM exposures; DELETE FROM photos; DELETE FROM runs;")
     monkeypatch.setenv("GMAT_DB", str(db))
+    monkeypatch.setenv("GMAT_WORKING", str(tmp_path / "working"))
     import server.config
     import server.db
     import server.engine
     import server.live
     import server.main
-    for m in (server.config, server.db, server.live, server.engine, server.main):
+    import server.photos
+    for m in (server.config, server.db, server.live, server.engine, server.photos, server.main):
         importlib.reload(m)
     c = TestClient(server.main.app)
     c.db = db
@@ -126,3 +128,18 @@ def test_rasch_eap_moves_with_answers():
     down, _ = engine.eap([(0.0, False)] * 5)
     assert up > 0.5 and down < -0.5
     assert engine.total_score({c: engine.section_score(0, 1) for c in ("Q", "V", "DI")})["score"] in range(500, 600)
+
+
+def test_photo_upload_and_phone_page(client):
+    c = client
+    rid = c.post("/api/runs", json={"mode": "practice", "order": ["Q"], "options": {"sections": ["Q"]}}).json()["run_id"]
+    v = c.post(f"/api/runs/{rid}/begin").json()
+    r = c.post("/api/photos", data={"run_id": str(rid), "item_id": v["item"]["id"]},
+               files={"file": ("w.jpg", b"fake-jpeg", "image/jpeg")})
+    assert r.status_code == 200
+    ph = c.get(f"/api/runs/{rid}/photos").json()
+    assert len(ph) == 1 and ph[0]["match_method"] == "manual"
+    assert c.get("/photos/" + ph[0]["path"]).content == b"fake-jpeg"
+    for bad in ("/photos/1/..%2F..%2F..%2Fpipeline%2Fschema.sql", "/..%2F..%2Fpipeline%2Fschema.sql"):
+        assert b"CREATE TABLE" not in c.get(bad).content  # no file outside the served folders
+    assert "Working photos" in c.get(f"/phone?run={rid}").text

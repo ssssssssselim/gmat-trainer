@@ -30,6 +30,7 @@ export type Item = {
 
 export type Help = {
   level: number
+  levels?: number
   topic?: string | null
   concept?: string | null
   approach_html?: string | null

@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import math
 import random
-import re
 import time
 from typing import Any
 
@@ -24,6 +23,7 @@ EXAM_POOLS = ("fresh", "reserve")
 PRACTICE_POOLS = ("fresh", "practice_used", "exam_used", "burned")
 GRID = [x / 10 for x in range(-40, 41)]  # theta grid for EAP
 TOP_K = 5
+HELP_LEVELS = 2
 
 
 class EngineError(Exception):
@@ -189,14 +189,12 @@ def _view(con, run_id: int, state: dict) -> dict:
 
 
 def _help(con, iid: str, level: int) -> dict:
-    """Practice help layers: 1 topic, 2 approach (opening of the explanation), 3 full book explanation."""
+    """Practice help layers: 1 = topic and concept (a nudge), 2 = the book's full explanation.
+    Written hints and approaches (between the two) are not authored yet; the first paragraph of the
+    book explanation usually solves the problem, so it is not offered as a hint."""
     full = public_item(con, iid, with_answer=True)
-    out = {"level": level, "topic": full["topic"], "concept": full["concept"]}
+    out = {"level": level, "levels": HELP_LEVELS, "topic": full["topic"], "concept": full["concept"]}
     if level >= 2:
-        paras = re.findall(r"<p>.*?</p>", full["explanation_html"] or "", flags=re.S)
-        paras = [p for p in paras if "blue1" not in p and "correct answer" not in p]
-        out["approach_html"] = paras[0] if paras else None
-    if level >= 3:
         out["explanation_html"] = full["explanation_html"]
         out["wrong_analysis"] = full["wrong_analysis"]
     return out
@@ -373,7 +371,7 @@ def a_help(con, run_id, state, body):
     if state["phase"] != "item":
         raise EngineError("no question on screen")
     iid = s["items"][s["pos"]]
-    lvl = min(3, s["help"].get(iid, 0) + 1)
+    lvl = min(HELP_LEVELS, s["help"].get(iid, 0) + 1)
     s["help"][iid] = lvl
     if iid not in s["answers"] and iid not in s["assisted"]:
         s["assisted"].append(iid)

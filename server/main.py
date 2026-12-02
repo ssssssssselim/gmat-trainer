@@ -6,10 +6,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from server import config, engine
+from server import config, engine, photos
 from server.db import connect
 
 app = FastAPI(title="GMAT Trainer")
+app.include_router(photos.router)
 
 
 @app.get("/api/health")
@@ -106,7 +107,7 @@ if config.WEB_DIST.exists():
 
     @app.get("/{path:path}")
     def spa(path: str):
-        f = config.WEB_DIST / path
-        if path and f.is_file():
+        f = (config.WEB_DIST / path).resolve()
+        if path and f.is_file() and config.WEB_DIST.resolve() in f.parents:
             return FileResponse(f)
         return FileResponse(config.WEB_DIST / "index.html")

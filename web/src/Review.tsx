@@ -8,8 +8,10 @@ export function RunReviewPage({ runId }: { runId: number }) {
   const [r, setR] = useState<RunReview | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [photos, setPhotos] = useState<{ id: number; item_id: string | null; path: string }[]>([])
   useEffect(() => {
     api.review(runId).then(setR).catch((e) => setErr(String(e)))
+    fetch(`/api/runs/${runId}/photos`).then((x) => x.json()).then(setPhotos)
   }, [runId])
   if (err) return <main className="home"><p className="err">{err}</p><a href="#/">Back</a></main>
   if (!r) return <main className="home">Loading…</main>
@@ -17,6 +19,9 @@ export function RunReviewPage({ runId }: { runId: number }) {
     <main className="home review">
       <p><a href="#/">← Home</a></p>
       <h1>Run {runId} review</h1>
+      {photos.some((p) => !p.item_id) && (
+        <p>{photos.filter((p) => !p.item_id).length} working photos are waiting to be matched to their questions. Ask Claude to match them.</p>
+      )}
       {r.sections.map((s) => (
         <section key={s.code}>
           <h2>{s.name}{s.score ? ` — ${s.score.score} (${s.score.low}–${s.score.high}), ${s.score.correct} of ${s.score.answered} correct` : ''}</h2>
@@ -41,6 +46,9 @@ export function RunReviewPage({ runId }: { runId: number }) {
                         <div className="review-item" style={{ position: 'relative', minHeight: x.item.type === 'RC' ? 520 : undefined }}>
                           <ItemView item={x.item} choice={x.choice} onChoose={() => {}} locked reveal />
                         </div>
+                        {photos.filter((p) => p.item_id === x.item.id).map((p) => (
+                          <a key={p.id} href={`/photos/${p.path}`} target="_blank"><img src={`/photos/${p.path}`} style={{ maxHeight: 260, marginRight: 8 }} alt="Working" /></a>
+                        ))}
                         <p><b>{x.item.topic}</b>{x.item.concept ? ` · ${x.item.concept}` : ''} · book question {x.item.book_no}</p>
                         <div dangerouslySetInnerHTML={{ __html: x.item.explanation_html ?? '' }} />
                       </td>
