@@ -155,21 +155,22 @@ def parse(cap: dict) -> dict | None:
         for r in rows[1:]:
             labels = [clean(td, imap, BASE) for td in r.xpath("./td") if "ITSMatrixLabel" in (td.get("class") or "")]
             opts.append(labels)
-        it["columns"] = hdr
-        it["options"] = opts
+        parts = [x for x in key.split(",") if x]
         nkeys = [hid[k] for k in sorted(hid) if re.match(r"^Key\d+$", k)]
         it["matrix_keys"] = nkeys
-        if pas is not None or len(nkeys) == 1 and len(key.split(",")) == len(opts) and len(hdr) == 2 and len(opts) != 2:
-            # one column choice per statement row (Yes/No, True/False, ...): MSR or Table Analysis style
-            it["type"] = "MSR" if pas is not None else "TA"
-            it["answer"] = [int(x) - 1 for x in key.split(",")]
-            it["grid"] = "rows"
-        elif len(hdr) == 2 and all(len(o) == 1 for o in opts) and len(nkeys) == 1 and "," in key:
-            it["type"] = "TPA"
-            it["answer"] = [int(x) - 1 for x in key.split(",")]
-        else:
-            it["type"] = "TA"
         it["section"] = "DI"
+        if parts and len(parts) == len(opts):
+            # one choice per statement row (Yes/No, True/False, ...): Table Analysis or an MSR statement set
+            it["type"] = "MSR" if pas is not None else "TA"
+            it["columns"], it["options"] = hdr, opts
+            it["answer"] = [int(x) - 1 for x in parts]
+            it["grid"] = "rows"
+        else:
+            # Two-Part Analysis style: one choice per answer column from a list of options
+            k = len(parts) or 2
+            it["type"] = "MSR" if pas is not None else "TPA"
+            it["columns"], it["option_headers"], it["options"] = hdr[:k], hdr[k:], opts
+            it["answer"] = [int(x) - 1 for x in parts] if parts else None
     elif iw == "Interlinear":
         it["type"], it["section"] = "GI", "DI"
         sels = doc.xpath(".//select")
