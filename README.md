@@ -13,7 +13,12 @@ cd web && npm run dev        # http://localhost:5173, proxies /api to 8765
 ```
 
 ## Content pipeline
-`.venv/bin/python pipeline/run_phase0.py` rebuilds `data/trainer.db` from the book HTML, the lean PDF and the old app's archive. Reports go to `pipeline/review/`.
+```
+.venv/bin/python pipeline/decode_ebook.py   # eBook pages -> pipeline/cache/
+.venv/bin/python pipeline/extract_book.py   # 850 items -> pipeline/out/book_items.json, images -> content/images/
+.venv/bin/python pipeline/build_db.py       # -> data/trainer.db (keeps history and pool states), report in pipeline/review/
+```
+The reserve split is frozen in `pipeline/reserve_split.json` (ids only). Delete it only to re-split on purpose.
 
 ## Layout
 - `server/` FastAPI app
@@ -22,9 +27,5 @@ cd web && npm run dev        # http://localhost:5173, proxies /api to 8765
 - `content/images/` images extracted from the book
 - `data/trainer.db` real data (not committed; rebuildable)
 
-## Private remote (later)
-The repository is local only for now. Content comes from a licensed copy, so any remote must be **private**. Once a GitHub account is connected:
-```
-gh repo create gmat-trainer --private --source . --remote origin
-git push -u origin main
-```
+## Remote
+Private GitHub repository `gmat-trainer`. Question content, images, the database and the exam reference files are gitignored.

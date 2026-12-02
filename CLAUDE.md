@@ -23,13 +23,18 @@ https://claude.ai/artifact/EEBPFUNB3f7br2pGUzsBiA
   `html.unescape` srcdoc first. Maths = base64 PNGs with alt text. Parse from HTML, not the PDF.
 - `GMAT Book/GMATOfficial2627.pdf` (full, 1,102 pp) — cross-check only.
 - `GMAT Book/GMATOfficial2627_lean.pdf` — Mustafa reads this; any question whose text appears in it = BURNED (practice only).
+  Rule in `pipeline/build_db.py`: the PDF prints the question number + opening stem words, or (RC) the passage → whole set burned.
+  Currently 12: PS 1–3, DS 294–299, RC 505–507 (first page of each practice section).
 - Online Question Bank (starttest.com via mba.com) — pulled by Claude in the Claude app's built-in browser after Mustafa signs in;
   he must never see the items. Dedupe against the book by normalised text.
 - `GMAT Trainer/` — OLD app. Archive only: import `data/questions.json`, `attempts.csv`, `runs.csv` into read-only `archive_*` tables.
-  Old questions never enter any pool. `GMAT Trainer/reference/` = screenshots + saved HTML of the real exam UI (copy these exactly).
+  Old questions never enter any pool. Exam UI reference: `reference/ope/*.webarchive` (Safari Web Archives of an Official Practice Exam, frames included;
+  gitignored, ~330 MB). `reference/ope/_shell.html` is the outer exam shell.
 
 ## Book counts (must match after extraction)
-PS 293 (E 1–103, M 104–191, H 192–293), DS 294–439 (146), TPA 440–504 (65), RC 505–644 (140), CR 645–850 (206).
+PS 293 (E 1–103, M 104–191, H 192–293), DS 294–436 (143), TPA 437–504 (68), RC 505–644 (140), CR 645–850 (206).
+(Verified against the book's own section headers and its question index, 1 Dec. The earlier DS 146 / TPA 65 split was wrong.)
+The book index gives each item's band, concept and GMAC question ID; IDs are not unique (the index repeats ~30).
 OQB DI listing: MSR 55, GI 47, TA 34, DS 176, TPA 74. OQB total ≈ 1,290.
 
 ## Pool rules
