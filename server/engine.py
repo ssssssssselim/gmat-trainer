@@ -14,7 +14,9 @@ from typing import Any
 from server import live
 from server.db import connect, is_correct, item_row, public_item
 
-SECTION_NAMES = {"Q": "Quantitative Reasoning", "V": "Verbal Reasoning", "DI": "Data Insights"}
+SECTION_NAMES = {"Q": "Quantitative Reasoning", "V": "Verbal Reasoning", "DI": "Data Insights",
+                 "MIX": "Mixed practice"}
+MIX = "MIX"  # unstructured practice: one run of questions drawn from every chosen section
 SECTION_ITEMS = {"Q": 21, "V": 23, "DI": 20}
 SECTION_MS = 45 * 60 * 1000
 BREAK_MS = 10 * 60 * 1000
@@ -88,14 +90,17 @@ def create_run(mode: str, order: list[str] | None, options: dict) -> int:
     if mode not in ("exam", "practice"):
         raise EngineError("mode must be exam or practice")
     sections = options.get("sections") or ["Q", "V", "DI"]
+    counts: dict[str, int] = {}
     if mode == "exam":
         sections = ["Q", "V", "DI"]
+    else:
+        sections, counts, order = _practice_setup(sections, options, order)
     state: dict[str, Any] = {
-        "mode": mode, "order": order or [], "sections": sections, "options": options,
+        "mode": mode, "order": order or [], "sections": sections, "options": options, "counts": counts,
         "phase": "order" if (mode == "exam" and not order) else "intro", "si": 0,
         "break_after": None, "break_until": None, "sec": {}, "seed": random.randrange(1 << 30),
     }
-    if order:
+    if order and order != [MIX]:
         _check_order(state, order)
     with connect() as con:
         cur = con.execute("INSERT INTO runs(mode, section_order, started_at, state_json) VALUES (?,?,datetime('now'),?)",
@@ -103,6 +108,56 @@ def create_run(mode: str, order: list[str] | None, options: dict) -> int:
         run_id = cur.lastrowid
     live.write(run_id, state, None)
     return run_id
+
+
+def _practice_setup(sections: list[str], options: dict, order: list[str] | None):
+    """Practice set size and structure.
+
+    structured   – each chosen section runs on its own, one after another; every section needs a count of 1 or more.
+    unstructured – one mixed run across the chosen sections. A section with a count stops drawing once that many of
+                   its questions have been shown; a section without one keeps going until its pool or the time cap ends.
+    Runs created without "counts" (older screens) keep the real section lengths.
+    """
+    bad = [c for c in sections if c not in ("Q", "V", "DI")]
+    if bad or not sections:
+        raise EngineError("choose at least one of Q, V and DI")
+    sections = [c for c in ("Q", "V", "DI") if c in sections]
+    structure = options.get("structure", "structured")
+    if structure not in ("structured", "unstructured"):
+        raise EngineError("structure must be structured or unstructured")
+    raw = options.get("counts")
+    counts: dict[str, int] = {}
+    for c, k in (raw or {}).items():
+        if c in sections and k not in (None, ""):
+            try:
+                k = int(k)
+            except (TypeError, ValueError):
+                raise EngineError(f"question count for {SECTION_NAMES.get(c, c)} must be a whole number")
+            if k < 0:
+                raise EngineError("question counts can't be negative")
+            if k > 0:
+                counts[c] = k
+    if structure == "structured":
+        if raw is None:
+            counts = {c: SECTION_ITEMS[c] for c in sections}
+        missing = [SECTION_NAMES[c] for c in sections if counts.get(c, 0) < 1]
+        if missing:
+            raise EngineError("structured practice needs at least 1 question for: " + ", ".join(missing))
+        return sections, counts, order or sections
+    return sections, counts, [MIX]
+
+
+def _target(state: dict, code: str) -> int | None:
+    """How many questions this section shows, or None for no limit (unstructured practice)."""
+    if state["mode"] == "exam":
+        return SECTION_ITEMS[code]
+    counts = state.get("counts")
+    if code == MIX:
+        counts = counts or {}
+        return sum(counts[c] for c in state["sections"]) if all(c in counts for c in state["sections"]) else None
+    if counts is None:  # runs started before set sizes existed
+        return SECTION_ITEMS[code]
+    return counts.get(code, SECTION_ITEMS[code])
 
 
 def _check_order(state: dict, order: list[str]) -> None:
@@ -157,7 +212,7 @@ def _view(con, run_id: int, state: dict) -> dict:
     v["section"] = code
     v["section_name"] = SECTION_NAMES[code]
     v["section_index"] = state["si"]
-    v["n_total"] = SECTION_ITEMS[code]
+    v["n_total"] = _target(state, code)
     if state["phase"] == "intro":
         return v
     s = state["sec"][code]
@@ -171,6 +226,8 @@ def _view(con, run_id: int, state: dict) -> dict:
         iid = s["items"][s["pos"]]
         v["position"] = s["pos"] + 1
         v["item"] = public_item(con, iid, with_answer=practice and iid in s.get("revealed", []))
+        if code == MIX:
+            v["section_name"] = f"{SECTION_NAMES[MIX]}: {SECTION_NAMES[v['item']['section']]}"
         v["choice"] = s["answers"].get(iid)
         v["bookmarked"] = iid in s["bookmarks"]
         v["revealed"] = iid in s.get("revealed", [])
@@ -184,6 +241,8 @@ def _view(con, run_id: int, state: dict) -> dict:
         iid = s["review_item"]
         v["position"] = s["items"].index(iid) + 1
         v["item"] = public_item(con, iid)
+        if code == MIX:
+            v["section_name"] = f"{SECTION_NAMES[MIX]}: {SECTION_NAMES[v['item']['section']]}"
         v["choice"] = s["answers"].get(iid)
         v["bookmarked"] = iid in s["bookmarks"]
     return v
@@ -237,7 +296,15 @@ def a_begin(con, run_id, state, body):
                           "edits_left": EDITS_PER_SECTION, "edited": [], "pos": -1, "deadline": t + ms,
                           "started": t, "ended": None, "shown_at": None, "paused_at": None, "pause_ms": 0,
                           "queue": [], "theta": 0.0, "help": {}, "revealed": [], "assisted": [],
-                          "plan": _plan(con, state, code), "timed_out": False}
+                          "plan": [] if code == MIX else _plan(con, state, code, _target(state, code)),
+                          "timed_out": False}
+    if code == MIX:
+        sec = state["sec"][code]
+        sec["base"] = {c: _blueprint(con, state, c) for c in state["sections"]}
+        sec["plans"] = {c: _plan(con, state, c, state["counts"].get(c)) for c in state["sections"]}
+        sec["per"] = {c: 0 for c in state["sections"]}
+        sec["thetas"] = {c: 0.0 for c in state["sections"]}
+        sec["done"] = []
     state["phase"] = "item"
     _advance(con, run_id, state)
 
@@ -420,21 +487,27 @@ def _record(con, run_id: int, state: dict, code: str, iid: str) -> None:
            time_ms=excluded.time_ms, changes=excluded.changes, bookmarked=excluded.bookmarked,
            edited=excluded.edited, assisted=excluded.assisted, confidence=excluded.confidence,
            miss_reason=excluded.miss_reason""",
-        (run_id, iid, code, s["items"].index(iid) + 1, json.dumps(choice), None if ok is None else int(ok),
+        (run_id, iid, r["section"], s["items"].index(iid) + 1, json.dumps(choice), None if ok is None else int(ok),
          s["times"].get(iid), int(iid in s["edited"]), int(iid in s["bookmarks"]), int(iid in s["edited"]),
          int(iid in s.get("assisted", [])), s.get("confidence", {}).get(iid), s.get("miss_reason", {}).get(iid)))
 
 
-def _responses(con, s: dict, answers: dict) -> list[tuple[float, bool]]:
+def _responses(con, s: dict, answers: dict, section: str | None = None) -> list[tuple[float, bool]]:
     out = []
     for iid in s["items"]:
         if iid in answers:
             r = item_row(con, iid)
+            if section and r["section"] != section:
+                continue
             out.append((r["b"], json.loads(r["answer_json"]) == answers[iid]))
     return out
 
 
 def _update_theta(con, s: dict) -> None:
+    if "thetas" in s:  # mixed run: one ability estimate per section
+        for c in s["thetas"]:
+            s["thetas"][c] = eap(_responses(con, s, s["answers"], c))[0]
+        return
     s["theta"] = eap(_responses(con, s, s["answers"]))[0]
 
 
@@ -452,8 +525,19 @@ def _eligible(con, state: dict, code: str, types: tuple[str, ...]) -> list:
     return rows
 
 
-def _plan(con, state: dict, code: str) -> list[str]:
-    """Type for each position, following the section blueprint. RC/MSR positions start a whole set."""
+def _plan(con, state: dict, code: str, n: int | None) -> list[str]:
+    """Type for each position, following the section blueprint. RC/MSR positions start a whole set.
+
+    n: positions wanted. The blueprint is repeated or cut to fit; None (no limit) gives one blueprint,
+    which the mixed run extends as it goes. A full-length section gets the blueprint unchanged.
+    """
+    base = _blueprint(con, state, code)
+    if n is None or n == SECTION_ITEMS[code]:
+        return base
+    return (base * (n // len(base) + 1))[:n]
+
+
+def _blueprint(con, state: dict, code: str) -> list[str]:
     rng = random.Random(state["seed"] + _stable(code))
     n = SECTION_ITEMS[code]
     if code == "Q":
@@ -482,8 +566,8 @@ def _plan(con, state: dict, code: str) -> list[str]:
 
 def _advance(con, run_id: int, state: dict) -> None:
     code, s = cur_sec(state)
-    n = SECTION_ITEMS[code]
-    if len(s["items"]) >= n and s["pos"] >= len(s["items"]) - 1:
+    n = _target(state, code)
+    if n is not None and len(s["items"]) >= n and s["pos"] >= len(s["items"]) - 1:
         state["phase"] = "review"
         return
     if s["pos"] < len(s["items"]) - 1:
@@ -495,33 +579,57 @@ def _advance(con, run_id: int, state: dict) -> None:
             return
         s["items"].append(nxt)
         s["pos"] = len(s["items"]) - 1
+        if code == MIX:
+            s["per"][_section(con, nxt)] += 1
         mode = state["mode"]
         con.execute("INSERT INTO exposures(item_id, run_id, mode) VALUES (?,?,?)", (nxt, run_id, mode))
     s["shown_at"] = now_ms()
 
 
 def _choose(con, state: dict, code: str, s: dict) -> str | None:
-    n = SECTION_ITEMS[code]
-    pos = len(s["items"])
-    plan = s["plan"]
+    if code == MIX:
+        return _choose_mix(con, state, s)
+    return _pick(con, state, code, s, s["plan"], len(s["items"]), _target(state, code), s["theta"])
+
+
+def _choose_mix(con, state: dict, s: dict) -> str | None:
+    """Unstructured practice: pick a section at random among those still open, then a question from it."""
+    counts = state.get("counts") or {}
+    open_ = [c for c in state["sections"] if c not in s["done"] and (c not in counts or s["per"][c] < counts[c])]
+    rng = random.Random(state["seed"] * 17 + len(s["items"]))
+    rng.shuffle(open_)
+    for c in open_:
+        pos, plan, n = s["per"][c], s["plans"][c], counts.get(c)
+        while n is None and pos >= len(plan) - 1:
+            plan.extend(s["base"][c])
+        got = _pick(con, state, c, s, plan, pos, n, s["thetas"][c])
+        if got is not None:
+            return got
+        s["done"].append(c)  # nothing eligible left in this section
+    return None
+
+
+def _pick(con, state: dict, code: str, s: dict, plan: list[str], pos: int, n: int | None,
+          theta: float) -> str | None:
+    """Next question for one section at section position pos. n is the section's length, None for no limit."""
     t = plan[pos] if pos < len(plan) else plan[-1]
     rng = random.Random(state["seed"] * 31 + pos + _stable(code))
     adaptive = state["mode"] == "exam" or state["options"].get("adaptive", False)
-    theta = s["theta"]
     if t in ("RC", "MSR"):
         rows = _eligible(con, state, code, (t,))
         sets: dict[str, list] = {}
         for r in rows:
             sets.setdefault(r["set_id"], []).append(r)
-        room = n - pos
+        room = (n - pos) if n is not None else 10 ** 6
         full = {sid: con.execute("SELECT COUNT(*) FROM items WHERE set_id=?", (sid,)).fetchone()[0] for sid in sets}
         # The exam shows 3–4 questions per passage and 3 per Multi-Source set; bank sets can hold more.
         cap = SET_CAP[t]
         sizes = {sid: min(k, cap) for sid, k in full.items()}
         whole = [sid for sid, m in sets.items() if len(m) == full[sid] and sizes[sid] <= room]
-        if code == "V":
-            rc_left = sum(1 for x in plan[pos:] if x == "RC")
-            target = max(2, round((14 - sum(1 for i in s["items"] if _type(con, i) == "RC")) / max(1, rc_left)))
+        if code == "V" and n is not None:
+            rc_left = sum(1 for x in plan[pos:n] if x == "RC")
+            rc_goal = round(14 * n / SECTION_ITEMS["V"])  # about 14 RC in 23; scaled for other set sizes
+            target = max(2, round((rc_goal - sum(1 for i in s["items"] if _type(con, i) == "RC")) / max(1, rc_left)))
             whole.sort(key=lambda sid: abs(sizes[sid] - target))
             whole = [sid for sid in whole if abs(sizes[sid] - target) <= abs(sizes[whole[0]] - target)] if whole else []
         if whole:
@@ -539,7 +647,8 @@ def _choose(con, state: dict, code: str, s: dict) -> str | None:
             s["queue"] = [r["id"] for r in members[1:]]
             # The set takes the plan places after it; push the remaining plan back by its length.
             plan[pos + 1:pos + 1] = [t + "+"] * (len(members) - 1)
-            del plan[n:]
+            if n is not None:
+                del plan[n:]
             return members[0]["id"]
         t = "CR" if code == "V" else "DS"  # no whole set fits: fall back to a single question
     rows = _eligible(con, state, code, (t,))
@@ -557,14 +666,31 @@ def _type(con, iid: str) -> str:
     return con.execute("SELECT type FROM items WHERE id=?", (iid,)).fetchone()[0]
 
 
+def _section(con, iid: str) -> str:
+    return con.execute("SELECT section FROM items WHERE id=?", (iid,)).fetchone()[0]
+
+
 def _end_section(con, run_id: int, state: dict, final: bool = False) -> None:
     code, s = cur_sec(state)
     if s.get("ended"):
         return
     s["ended"] = now_ms()
     s.pop("review_item", None)
+    if code == MIX:  # one score per section that appeared in the mixed run
+        s["scores"] = {}
+        for c in state["sections"]:
+            r = _responses(con, s, s["answers"], c)
+            if not r:
+                continue
+            th, sd = eap(r)
+            sc = section_score(th, sd)
+            sc.update(answered=len(r), correct=sum(1 for _, ok in r if ok), unanswered=0)
+            s["scores"][c] = sc
+        if not final:
+            _finish(con, run_id, state)
+        return
     resp = _responses(con, s, s["answers"])
-    unanswered = SECTION_ITEMS[code] - len(resp)
+    unanswered = max(0, (_target(state, code) or 0) - len(resp))
     if state["mode"] == "exam" and unanswered > 0:
         # Time-out penalty: each unanswered question counts as a miss at the current ability level.
         th = eap(resp)[0]
@@ -588,6 +714,8 @@ def _end_section(con, run_id: int, state: dict, final: bool = False) -> None:
 
 def _finish(con, run_id: int, state: dict) -> None:
     scores = {c: s["score"] for c, s in state["sec"].items() if s.get("score")}
+    for s in state["sec"].values():
+        scores.update(s.get("scores") or {})
     out = {"sections": scores, "total": total_score(scores), "calibrated": False}
     state["phase"] = "done"
     con.execute("UPDATE runs SET ended_at=datetime('now'), score_json=? WHERE id=?", (json.dumps(out), run_id))

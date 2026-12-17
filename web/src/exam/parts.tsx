@@ -86,7 +86,7 @@ export function Header(props: {
         )}
         {props.position !== undefined && (
           <span>
-            {props.position} of {props.total}
+            {props.total ? `${props.position} of ${props.total}` : `Question ${props.position}`}
           </span>
         )}
       </div>

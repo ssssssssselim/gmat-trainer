@@ -143,3 +143,110 @@ def test_photo_upload_and_phone_page(client):
     for bad in ("/photos/1/..%2F..%2F..%2Fpipeline%2Fschema.sql", "/..%2F..%2Fpipeline%2Fschema.sql"):
         assert b"CREATE TABLE" not in c.get(bad).content  # no file outside the served folders
     assert "Working photos" in c.get(f"/phone?run={rid}").text
+
+
+def _practice(c, sections, structure, counts=None, **opts):
+    body = {"sections": sections, "structure": structure, **opts}
+    if counts is not None:
+        body["counts"] = counts
+    return c.post("/api/runs", json={"mode": "practice", "order": sections, "options": body})
+
+
+def _pools_seen(c):
+    with sqlite3.connect(c.db) as con:
+        return {p for (p,) in con.execute("SELECT DISTINCT i.pool FROM exposures e JOIN items i ON i.id=e.item_id")}
+
+
+def test_structured_needs_a_count_for_every_section(client):
+    c = client
+    assert _practice(c, ["Q", "V"], "structured", {"Q": 3}).status_code == 400
+    assert _practice(c, ["Q", "V"], "structured", {"Q": 3, "V": 0}).status_code == 400
+    assert _practice(c, ["Q"], "structured", {}).status_code == 400
+    assert _practice(c, ["Q"], "structured", {"Q": "x"}).status_code == 400
+    assert _practice(c, ["Q", "V"], "structured", {"Q": 3, "V": 5}).status_code == 200
+
+
+def test_structured_runs_each_section_on_its_own_with_its_count(client):
+    c = client
+    v = _practice(c, ["Q", "V"], "structured", {"Q": 3, "V": 5}).json()
+    rid = v["run_id"]
+    assert v["order"] == ["Q", "V"] and v["section"] == "Q" and v["n_total"] == 3
+    v = c.post(f"/api/runs/{rid}/begin").json()
+    v = answer_all(c, rid, v)
+    assert v["phase"] == "review" and len(v["review"]) == 3
+    v = c.post(f"/api/runs/{rid}/end_section").json()
+    assert v["phase"] == "intro" and v["section"] == "V" and v["n_total"] == 5
+    v = c.post(f"/api/runs/{rid}/begin").json()
+    v = answer_all(c, rid, v)
+    assert v["phase"] == "review" and len(v["review"]) == 5
+    with sqlite3.connect(c.db) as con:
+        secs = [con.execute("SELECT section FROM items WHERE id=?", (r["id"],)).fetchone()[0] for r in v["review"]]
+    assert set(secs) == {"V"}
+    v = c.post(f"/api/runs/{rid}/end_section").json()
+    assert v["phase"] == "done" and set(v["score"]["sections"]) == {"Q", "V"}
+    assert v["score"]["sections"]["Q"]["answered"] == 3 and v["score"]["sections"]["Q"]["unanswered"] == 0
+    assert "reserve" not in _pools_seen(c) and "fresh" not in _pools_seen(c)
+
+
+def test_unstructured_with_counts_mixes_sections_and_stops_at_the_counts(client):
+    c = client
+    v = _practice(c, ["Q", "V", "DI"], "unstructured", {"Q": 4, "V": 4, "DI": 4}).json()
+    rid = v["run_id"]
+    assert v["order"] == ["MIX"] and v["n_total"] == 12
+    v = c.post(f"/api/runs/{rid}/begin").json()
+    v = answer_all(c, rid, v)
+    assert v["phase"] == "review" and len(v["review"]) == 12
+    with sqlite3.connect(c.db) as con:
+        secs = [con.execute("SELECT section FROM items WHERE id=?", (r["id"],)).fetchone()[0] for r in v["review"]]
+        rsecs = {s for (s,) in con.execute("SELECT DISTINCT section FROM responses WHERE run_id=?", (rid,))}
+    assert {k: secs.count(k) for k in ("Q", "V", "DI")} == {"Q": 4, "V": 4, "DI": 4}
+    switches = [sum(1 for a, b in zip(secs, secs[1:]) if a != b)]
+    assert rsecs == {"Q", "V", "DI"}  # responses keep each question's real section
+    v = c.post(f"/api/runs/{rid}/end_section").json()
+    assert v["phase"] == "done" and set(v["score"]["sections"]) == {"Q", "V", "DI"}
+    assert "reserve" not in _pools_seen(c)
+    review = c.get(f"/api/runs/{rid}/review").json()
+    assert sum(len(s["items"]) for s in review["sections"]) == 12
+    # Sections come interleaved, not as three blocks. Passages and MSR sets keep their questions together, so one
+    # run can fall into blocks by chance; across three runs that is about 1 in 3,000.
+    for _ in range(2):
+        rid = _practice(c, ["Q", "V", "DI"], "unstructured", {"Q": 4, "V": 4, "DI": 4}).json()["run_id"]
+        v = answer_all(c, rid, c.post(f"/api/runs/{rid}/begin").json())
+        with sqlite3.connect(c.db) as con:
+            secs = [con.execute("SELECT section FROM items WHERE id=?", (r["id"],)).fetchone()[0] for r in v["review"]]
+        switches.append(sum(1 for a, b in zip(secs, secs[1:]) if a != b))
+    assert max(switches) > 2
+
+
+def test_unstructured_partial_counts_leave_other_sections_open(client):
+    c = client
+    v = _practice(c, ["Q", "V"], "unstructured", {"Q": 2}).json()
+    rid = v["run_id"]
+    assert v["n_total"] is None
+    v = c.post(f"/api/runs/{rid}/begin").json()
+    seen = []
+    for _ in range(12):
+        seen.append(v["item"]["section"])
+        v = c.post(f"/api/runs/{rid}/answer", json={"choice": "A"}).json()
+        v = c.post(f"/api/runs/{rid}/next", json={}).json()
+        assert v["phase"] == "item"
+    assert seen.count("Q") <= 2 and "V" in seen
+
+
+def test_unstructured_without_counts_runs_past_a_section_and_ends_on_time_cap(client):
+    c = client
+    v = _practice(c, ["Q"], "unstructured", {}, time_cap_min=5).json()
+    rid = v["run_id"]
+    assert v["n_total"] is None
+    v = c.post(f"/api/runs/{rid}/begin").json()
+    for _ in range(25):  # past the 21 of a real section
+        assert v["phase"] == "item"
+        v = c.post(f"/api/runs/{rid}/answer", json={"choice": "A"}).json()
+        v = c.post(f"/api/runs/{rid}/next", json={}).json()
+    assert v["phase"] == "item" and v["position"] == 26
+    with sqlite3.connect(c.db) as con:  # let the time cap pass
+        st = json.loads(con.execute("SELECT state_json FROM runs WHERE id=?", (rid,)).fetchone()[0])
+        st["sec"]["MIX"]["deadline"] = 0
+        con.execute("UPDATE runs SET state_json=? WHERE id=?", (json.dumps(st), rid))
+    v = c.get(f"/api/runs/{rid}").json()
+    assert v["phase"] == "done" and v["score"]["sections"]["Q"]["answered"] == 25

@@ -4,6 +4,11 @@
 const nextNote = (name: string) => `<p>Click <b>Next</b> to begin the ${name} section.</p>`
 
 export const INSTRUCTIONS: Record<string, string> = {
+  MIX: `<h1 class="ex-centre-title">Mixed Practice Instructions</h1>
+<p>Questions from the sections you chose come in a mixed order. A Reading Comprehension passage or Multi-Source Reasoning set still appears as a whole, its questions one after another.</p>
+<p>The calculator is available on Data Insights questions only, as in the exam.</p>
+<p>The set ends when it reaches the number of questions you chose, when the time cap runs out, or when you click <b>Save for Later</b>.</p>
+<p>Click <b>Next</b> to begin.</p>`,
   Q: `<h1 class="ex-centre-title">Quantitative Reasoning Instructions</h1>
 <p>You are about to start the Quantitative Reasoning section of the exam. You will have <b>45 minutes</b> to complete this section, including reviewing and editing answers.</p>
 <p>In this section, you will be presented with <b>21 questions</b>.</p>

@@ -16,3 +16,10 @@
 .home .err { color: rgb(180, 0, 0); }
 .review-open { background: #fafafa; }
 .review-item { font: 16px Tahoma, Geneva, sans-serif; background: #fff; border: 1px solid #ddd; margin-bottom: 10px; }
+.home .sections { display: grid; gap: 6px; margin: 8px 0; }
+.home .section-row { display: flex; align-items: center; gap: 14px; min-height: 30px; }
+.home .section-row > label:first-child { min-width: 220px; }
+.home .count { color: #555; font-size: 14px; }
+.home .count-in { width: 5.5em; }
+.home .hint { color: #555; font-size: 14px; margin: 6px 0; }
+.home .hint.need { color: rgb(180, 0, 0); }

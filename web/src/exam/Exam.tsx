@@ -65,9 +65,10 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
 
   if (!v) return <div className="ex">{err ?? 'Loading…'}</div>
   const practice = v.mode === 'practice'
+  const cur = v.item?.section ?? v.section // in a mixed practice set, the section of the question on screen
 
   const tools =
-    v.section === 'DI' && ['item', 'review_item'].includes(v.phase) ? (
+    cur === 'DI' && ['item', 'review_item'].includes(v.phase) ? (
       <div className="ex-sub-tools" style={{ left: 15 + (v.section_name?.length ?? 0) * 8.2 + 14 }}>
         <button title="Whiteboard"><WhiteboardIcon /></button>
         <button title="Calculator" onClick={() => setCalc((c) => !c)}><Icon name="calculator" /></button>
@@ -85,7 +86,7 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
     ? [{ label: 'Help', icon: 'help', onClick: () => act('help') }]
     : []
   const quitBtn: FootButton[] = practice ? [{ label: 'Save for Later', k: 'S', icon: 'save', onClick: () => setDialog('quit') }] : []
-  const photoBtn: FootButton[] = practice && v.phase === 'item' && v.section !== 'V'
+  const photoBtn: FootButton[] = practice && v.phase === 'item' && cur !== 'V'
     ? [{ label: 'Photo', k: 'o', icon: 'save', onClick: () => setDialog('photo') }]
     : []
 
@@ -122,7 +123,16 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
     }
     case 'intro': {
       header = <Header sub="" />
-      body = <div className="ex-page"><Html html={INSTRUCTIONS[v.section!]} /></div>
+      body = (
+        <div className="ex-page">
+          {practice && (
+            <p><b>This practice set:</b> {v.n_total ? `${v.n_total} question${v.n_total === 1 ? '' : 's'}` : 'no question limit'},{' '}
+              {Number(v.options.time_cap_min) || 45} minutes
+              {v.section === 'MIX' ? ' for the whole set.' : " for this section. The time and count in the instructions below are the real exam's."}</p>
+          )}
+          <Html html={INSTRUCTIONS[v.section!]} />
+        </div>
+      )
       footer = <Footer left={[...quitBtn]} right={[{ label: 'Next', icon: 'next', iconAfter: true, onClick: () => act('begin') }]} />
       break
     }
@@ -228,7 +238,7 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
         {v.paused && <div className="px-paused">Paused. The clock has stopped.</div>}
       </main>
       {footer}
-      {calc && v.section === 'DI' && ['item', 'review_item'].includes(v.phase) && <Calculator onClose={() => setCalc(false)} />}
+      {calc && cur === 'DI' && ['item', 'review_item'].includes(v.phase) && <Calculator onClose={() => setCalc(false)} />}
       {err && <div className="px-error" onClick={() => setErr(null)}>{err}</div>}
       {dialog === 'confirm' && (
         <Modal title="Response Confirmation" buttons={[
@@ -333,7 +343,7 @@ function PracticePanel({ v, onHelp, tags, setTags }: {
 
 function ScoreReport({ v }: { v: RunView }) {
   const s = v.score
-  const secs = (v.order.length ? v.order : v.sections).filter((c) => s?.sections[c])
+  const secs = [...new Set([...v.order, ...v.sections])].filter((c): c is Section => c !== 'MIX' && !!s?.sections[c])
   return (
     <div className="ex-page">
       <h1 className="ex-centre-title">Score Report</h1>

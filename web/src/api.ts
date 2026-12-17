@@ -63,11 +63,11 @@ export type RunView = {
   run_id: number
   mode: 'exam' | 'practice'
   phase: 'order' | 'intro' | 'item' | 'review' | 'review_item' | 'break_offer' | 'break' | 'done'
-  order: Section[]
+  order: (Section | 'MIX')[]
   sections: Section[]
   options: Record<string, unknown>
   now: number
-  section?: Section
+  section?: Section | 'MIX'
   section_name?: string
   section_index?: number
   n_total?: number

@@ -29,6 +29,10 @@ function Home() {
   const [sections, setSections] = useState<Section[]>(['Q'])
   const [adaptive, setAdaptive] = useState(false)
   const [cap, setCap] = useState('')
+  const [structure, setStructure] = useState<'structured' | 'unstructured'>('unstructured')
+  const [counts, setCounts] = useState<Partial<Record<Section, string>>>({})
+  const structured = structure === 'structured'
+  const missingCount = structured && sections.some((s) => !(Number(counts[s]) >= 1))
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
@@ -47,7 +51,10 @@ function Home() {
     try {
       const v = mode === 'exam'
         ? await api.newRun('exam')
-        : await api.newRun('practice', sections, { sections, adaptive, time_cap_min: cap ? Number(cap) : undefined })
+        : await api.newRun('practice', sections, {
+          sections, adaptive, structure, time_cap_min: cap ? Number(cap) : undefined,
+          counts: Object.fromEntries(sections.filter((s) => counts[s]).map((s) => [s, Number(counts[s])])),
+        })
       window.location.hash = `#/run/${v.run_id}`
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
@@ -70,18 +77,35 @@ function Home() {
         </div>
         <div className="card">
           <h2>Practice</h2>
-          <div className="row">
+          <div className="row" role="radiogroup" aria-label="Practice structure">
+            <label><input type="radio" name="structure" checked={!structured} onChange={() => setStructure('unstructured')} /> Unstructured (sections mixed)</label>
+            <label><input type="radio" name="structure" checked={structured} onChange={() => setStructure('structured')} /> Structured (each section on its own)</label>
+          </div>
+          <div className="sections">
             {(['Q', 'V', 'DI'] as Section[]).map((s) => (
-              <label key={s}><input type="checkbox" checked={sections.includes(s)} onChange={() => toggle(s)} /> {SECTION_NAMES[s]}</label>
+              <div key={s} className="section-row">
+                <label><input type="checkbox" checked={sections.includes(s)} onChange={() => toggle(s)} /> {SECTION_NAMES[s]}</label>
+                {sections.includes(s) && (
+                  <label className="count">Questions{' '}
+                    <input className="num count-in" inputMode="numeric" aria-label={`Questions of ${SECTION_NAMES[s]}`}
+                      value={counts[s] ?? ''} placeholder={structured ? 'needed' : 'no limit'}
+                      onChange={(e) => setCounts({ ...counts, [s]: e.target.value.replace(/\D/g, '') })} />
+                  </label>
+                )}
+              </div>
             ))}
           </div>
           <div className="row">
             <label><input type="checkbox" checked={adaptive} onChange={(e) => setAdaptive(e.target.checked)} /> Adaptive difficulty</label>
-            <label>Time cap (minutes) <input className="num" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, ''))} placeholder="45" /></label>
+            <label>Time cap (minutes{structured ? ', per section' : ', whole set'}) <input className="num" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, ''))} placeholder="45" /></label>
           </div>
+          <p className="hint">{structured
+            ? 'Each ticked section runs on its own, one after another, for the number of questions you enter.'
+            : 'Questions from the ticked sections come mixed together. A section with a number stops at that number; with no number, the set runs until the time cap or until you stop it.'}</p>
           <p>Pause, help in layers, the answer and book explanation after each question. Practice never uses reserve
             questions, and any exam-fresh question it shows leaves the exam pool.</p>
-          <button disabled={!sections.length} onClick={() => start('practice')}>Start practice</button>
+          <button disabled={!sections.length || missingCount} onClick={() => start('practice')}>Start practice</button>
+          {missingCount && <span className="hint need"> Enter at least 1 question for each ticked section.</span>}
         </div>
       </section>
 
