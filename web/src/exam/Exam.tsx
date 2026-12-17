@@ -46,15 +46,15 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
     [runId, apply],
   )
 
-  // While paused the clock shows the server's frozen time left. Before, any re-render (the break countdown ticked
+  // While stopped (paused, or showing an answer in practice) the clock shows the server's frozen time left. Before, any re-render (the break countdown ticked
   // every 250 ms, even outside a break) recomputed deadline minus now, so a paused clock kept counting down.
-  const timeLeft = useCountdown(v?.deadline, v?.now ?? Date.now(), !!v?.paused, v?.time_left_ms)
+  const timeLeft = useCountdown(v?.deadline, v?.now ?? Date.now(), !!(v?.clock_stopped ?? v?.paused), v?.time_left_ms)
   const breakLeft = useCountdown(v?.break_until ?? undefined, v?.now ?? Date.now(), v?.phase !== 'break')
 
   // Clock runs out: ask the server, which ends the section (or the break).
   useEffect(() => {
     if (!v) return
-    const timed = ['item', 'review', 'review_item'].includes(v.phase) && !v.paused
+    const timed = ['item', 'review', 'review_item'].includes(v.phase) && !(v.clock_stopped ?? v.paused)
     if (timed && v.deadline && timeLeft === 0) api.run(runId).then(apply)
     if (v.phase === 'break' && v.break_until && breakLeft === 0) api.run(runId).then(apply)
     if (timed && v.mode === 'exam' && timeLeft > 0 && timeLeft <= 5 * 60 * 1000 && v.section && !warned.current[v.section]) {
@@ -81,7 +81,7 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
       </div>
     )
 
-  const pauseBtn: FootButton[] = practice
+  const pauseBtn: FootButton[] = practice && (v.paused || !v.clock_stopped) // nothing to pause while an answer is showing
     ? [{ label: v.paused ? 'Resume' : 'Pause', icon: v.paused ? 'play' : 'pause', onClick: () => act('pause') }]
     : []
   const helpBtn: FootButton[] = practice && v.phase === 'item' && !v.revealed

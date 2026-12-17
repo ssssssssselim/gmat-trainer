@@ -218,7 +218,8 @@ def _view(con, run_id: int, state: dict) -> dict:
     s = state["sec"][code]
     v["deadline"] = s["deadline"]
     v["paused"] = s.get("paused_at") is not None
-    v["time_left_ms"] = max(0, s["deadline"] - (s.get("paused_at") or t))
+    v["clock_stopped"] = v["paused"] or s.get("held_at") is not None
+    v["time_left_ms"] = max(0, s["deadline"] - (s.get("paused_at") or s.get("held_at") or t))
     v["edits_left"] = s["edits_left"]
     v["bookmarks"] = s["bookmarks"]
     practice = state["mode"] == "practice"
@@ -342,6 +343,7 @@ def a_answer(con, run_id, state, body):
     _record(con, run_id, state, code, iid)
     if state["mode"] == "practice" and state["options"].get("show_answers", True) and iid not in s["revealed"]:
         s["revealed"].append(iid)  # practice: show the result before moving on
+        s["held_at"] = t  # reading the answer is free: the clock stops until the next question
         return
     _update_theta(con, s)
     _advance(con, run_id, state)
@@ -419,6 +421,8 @@ def a_pause(con, run_id, state, body):
         raise EngineError("pause is for practice only")
     code, s = cur_sec(state)
     t = now_ms()
+    if s.get("held_at") is not None:
+        raise EngineError("the clock is already stopped while you read the answer")
     if s.get("paused_at") is None:
         s["paused_at"] = t
     else:
@@ -428,6 +432,8 @@ def a_pause(con, run_id, state, body):
         if s.get("shown_at"):
             s["shown_at"] += d
         s["paused_at"] = None
+        if state["phase"] == "item" and s["items"][s["pos"]] in s.get("revealed", []):
+            s["held_at"] = t  # paused on a shown answer: the clock stays stopped until the next question
         con.execute("UPDATE runs SET pause_seconds = pause_seconds + ? WHERE id=?", (d // 1000, run_id))
 
 
@@ -469,7 +475,7 @@ def _tick(con, run_id: int, state: dict) -> None:
         state["break_until"] = None
     if state["phase"] in ("item", "review", "review_item"):
         code, s = cur_sec(state)
-        if s.get("paused_at") is None and t >= s["deadline"]:
+        if s.get("paused_at") is None and s.get("held_at") is None and t >= s["deadline"]:
             s["timed_out"] = True
             _end_section(con, run_id, state)
 
@@ -566,6 +572,9 @@ def _blueprint(con, state: dict, code: str) -> list[str]:
 
 def _advance(con, run_id: int, state: dict) -> None:
     code, s = cur_sec(state)
+    if s.get("held_at") is not None:  # leaving a shown answer: restart the clock where it stopped
+        s["deadline"] += now_ms() - s["held_at"]
+        s["held_at"] = None
     n = _target(state, code)
     if n is not None and len(s["items"]) >= n and s["pos"] >= len(s["items"]) - 1:
         state["phase"] = "review"

@@ -74,6 +74,7 @@ export type RunView = {
   deadline?: number
   time_left_ms?: number
   paused?: boolean
+  clock_stopped?: boolean // paused, or practice is showing an answer
   edits_left?: number
   bookmarks?: string[]
   position?: number

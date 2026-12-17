@@ -268,3 +268,49 @@ def test_unstructured_without_counts_runs_past_a_section_and_ends_on_time_cap(cl
         con.execute("UPDATE runs SET state_json=? WHERE id=?", (json.dumps(st), rid))
     v = c.get(f"/api/runs/{rid}").json()
     assert v["phase"] == "done" and v["score"]["sections"]["Q"]["answered"] == 25
+
+
+def test_practice_clock_stops_while_the_answer_is_shown(client, monkeypatch):
+    c = client
+    import server.engine as engine
+    clock = [engine.now_ms()]
+    monkeypatch.setattr(engine, "now_ms", lambda: clock[0])
+    for structure in ("structured", "unstructured"):
+        rid = _practice(c, ["Q"], structure, {"Q": 3}).json()["run_id"]
+        act = lambda a, **b: c.post(f"/api/runs/{rid}/{a}", json=b).json()
+        full = act("begin")["time_left_ms"]
+        clock[0] += 60_000
+        v = act("answer", choice="A")
+        assert v["revealed"] and v["clock_stopped"] and not v["paused"] and v["time_left_ms"] == full - 60_000
+        clock[0] += 2 * full  # reading past the deadline neither costs time nor ends the section
+        v = c.get(f"/api/runs/{rid}").json()
+        assert v["phase"] == "item" and v["time_left_ms"] == full - 60_000
+        assert c.post(f"/api/runs/{rid}/pause").status_code == 400
+        v = act("next")
+        assert not v["clock_stopped"] and v["time_left_ms"] == full - 60_000
+        clock[0] += 5_000
+        assert c.get(f"/api/runs/{rid}").json()["time_left_ms"] == full - 65_000
+        act("pause")
+        clock[0] += 9_000
+        assert act("pause")["time_left_ms"] == full - 65_000
+
+
+def test_resuming_a_run_paused_on_a_shown_answer_keeps_the_clock_stopped(client, monkeypatch):
+    """Runs saved before the clock stopped on answers could be paused there."""
+    c = client
+    import server.engine as engine
+    clock = [engine.now_ms()]
+    monkeypatch.setattr(engine, "now_ms", lambda: clock[0])
+    rid = _practice(c, ["Q"], "structured", {"Q": 3}).json()["run_id"]
+    c.post(f"/api/runs/{rid}/begin")
+    left = c.post(f"/api/runs/{rid}/answer", json={"choice": "A"}).json()["time_left_ms"]
+    with sqlite3.connect(c.db) as con:
+        st = json.loads(con.execute("SELECT state_json FROM runs WHERE id=?", (rid,)).fetchone()[0])
+        st["sec"]["Q"].pop("held_at")
+        st["sec"]["Q"]["paused_at"] = clock[0]
+        con.execute("UPDATE runs SET state_json=? WHERE id=?", (json.dumps(st), rid))
+    clock[0] += 10_000
+    v = c.post(f"/api/runs/{rid}/pause").json()
+    assert not v["paused"] and v["clock_stopped"] and v["time_left_ms"] == left
+    clock[0] += 10_000
+    assert c.post(f"/api/runs/{rid}/next", json={}).json()["time_left_ms"] == left
