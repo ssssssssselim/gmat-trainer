@@ -14,6 +14,12 @@ function useHash() {
   return h
 }
 
+/** Every order the given sections can run in; the first is the order given. */
+function permutations(xs: Section[]): Section[][] {
+  if (xs.length < 2) return [xs]
+  return xs.flatMap((x) => permutations(xs.filter((y) => y !== x)).map((rest) => [x, ...rest]))
+}
+
 export default function App() {
   const hash = useHash()
   const run = hash.match(/^#\/run\/(\d+)/)
@@ -31,6 +37,7 @@ function Home() {
   const [cap, setCap] = useState('')
   const [structure, setStructure] = useState<'structured' | 'unstructured'>('unstructured')
   const [counts, setCounts] = useState<Partial<Record<Section, string>>>({})
+  const [order, setOrder] = useState<Section[] | null>(null) // null = the usual Q, V, DI order
   const structured = structure === 'structured'
   const missingCount = structured && sections.some((s) => !(Number(counts[s]) >= 1))
   const [err, setErr] = useState<string | null>(null)
@@ -51,7 +58,7 @@ function Home() {
     try {
       const v = mode === 'exam'
         ? await api.newRun('exam')
-        : await api.newRun('practice', sections, {
+        : await api.newRun('practice', structured ? order ?? sections : sections, {
           sections, adaptive, structure, time_cap_min: cap ? Number(cap) : undefined,
           counts: Object.fromEntries(sections.filter((s) => counts[s]).map((s) => [s, Number(counts[s])])),
         })
@@ -61,8 +68,10 @@ function Home() {
     }
   }
 
-  const toggle = (s: Section) =>
+  const toggle = (s: Section) => {
+    setOrder(null) // a chosen order only fits the sections it was chosen for
     setSections((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s].sort((a, b) => 'QVDI'.indexOf(a) - 'QVDI'.indexOf(b))))
+  }
 
   return (
     <main className="home">
@@ -95,12 +104,24 @@ function Home() {
               </div>
             ))}
           </div>
+          {structured && sections.length > 1 && (
+            <div className="row">
+              <label>Section order{' '}
+                <select className="order" value={(order ?? sections).join(',')}
+                  onChange={(e) => setOrder(e.target.value.split(',') as Section[])}>
+                  {permutations(sections).map((p) => (
+                    <option key={p.join(',')} value={p.join(',')}>{p.map((s) => SECTION_NAMES[s]).join(' → ')}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
           <div className="row">
             <label><input type="checkbox" checked={adaptive} onChange={(e) => setAdaptive(e.target.checked)} /> Adaptive difficulty</label>
             <label>Time cap (minutes{structured ? ', per section' : ', whole set'}) <input className="num" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, ''))} placeholder="45" /></label>
           </div>
           <p className="hint">{structured
-            ? 'Each ticked section runs on its own, one after another, for the number of questions you enter.'
+            ? `Each ticked section runs on its own, one after another${sections.length > 1 ? ' in the order you choose' : ''}, for the number of questions you enter.`
             : 'Questions from the ticked sections come mixed together. A section with a number stops at that number; with no number, the set runs until the time cap or until you stop it.'}</p>
           <p>Pause, help in layers, the answer and book explanation after each question. Practice never uses reserve
             questions, and any exam-fresh question it shows leaves the exam pool.</p>

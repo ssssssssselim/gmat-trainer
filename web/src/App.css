@@ -19,6 +19,7 @@
 .home .sections { display: grid; gap: 6px; margin: 8px 0; }
 .home .section-row { display: flex; align-items: center; gap: 14px; min-height: 30px; }
 .home .section-row > label:first-child { min-width: 220px; }
+.home .order { font: inherit; max-width: 100%; }
 .home .count { color: #555; font-size: 14px; }
 .home .count-in { width: 5.5em; }
 .home .hint { color: #555; font-size: 14px; margin: 6px 0; }

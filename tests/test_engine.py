@@ -188,6 +188,24 @@ def test_structured_runs_each_section_on_its_own_with_its_count(client):
     assert "reserve" not in _pools_seen(c) and "fresh" not in _pools_seen(c)
 
 
+def test_structured_runs_sections_in_the_chosen_order(client):
+    c = client
+    secs = ["Q", "V", "DI"]
+    opts = {"sections": secs, "structure": "structured", "counts": {s: 2 for s in secs}}
+    new = lambda order: c.post("/api/runs", json={"mode": "practice", "order": order, "options": opts})
+    for bad in (["Q", "Q", "V"], ["Q", "V"]):
+        assert new(bad).status_code == 400
+    v = new(["DI", "Q", "V"]).json()
+    rid = v["run_id"]
+    assert v["order"] == ["DI", "Q", "V"]
+    for s in ("DI", "Q", "V"):
+        assert v["phase"] == "intro" and v["section"] == s and v["n_total"] == 2
+        v = answer_all(c, rid, c.post(f"/api/runs/{rid}/begin").json())
+        assert v["phase"] == "review"
+        v = c.post(f"/api/runs/{rid}/end_section").json()
+    assert v["phase"] == "done"
+
+
 def test_unstructured_with_counts_mixes_sections_and_stops_at_the_counts(client):
     c = client
     v = _practice(c, ["Q", "V", "DI"], "unstructured", {"Q": 4, "V": 4, "DI": 4}).json()
