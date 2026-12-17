@@ -39,7 +39,8 @@ export function fmtClock(ms: number) {
 }
 
 /** Counts down to `deadline` (server clock), correcting for the offset between the two clocks. */
-export function useCountdown(deadline: number | undefined, serverNow: number, frozen: boolean) {
+/** Time left to deadline, ticking. While frozen (paused) it shows frozenLeft, the server's figure, and does not move. */
+export function useCountdown(deadline: number | undefined, serverNow: number, frozen: boolean, frozenLeft?: number) {
   const [offset] = useState(() => serverNow - Date.now())
   const [, tick] = useState(0)
   useEffect(() => {
@@ -47,6 +48,7 @@ export function useCountdown(deadline: number | undefined, serverNow: number, fr
     const t = setInterval(() => tick((x) => x + 1), 250)
     return () => clearInterval(t)
   }, [frozen])
+  if (frozen && frozenLeft !== undefined) return frozenLeft
   if (!deadline) return 0
   return Math.max(0, deadline - (Date.now() + offset))
 }

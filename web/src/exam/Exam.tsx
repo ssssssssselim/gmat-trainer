@@ -46,8 +46,10 @@ export function Exam({ runId, onExit }: { runId: number; onExit: () => void }) {
     [runId, apply],
   )
 
-  const timeLeft = useCountdown(v?.deadline, v?.now ?? Date.now(), !!v?.paused)
-  const breakLeft = useCountdown(v?.break_until ?? undefined, v?.now ?? Date.now(), false)
+  // While paused the clock shows the server's frozen time left. Before, any re-render (the break countdown ticked
+  // every 250 ms, even outside a break) recomputed deadline minus now, so a paused clock kept counting down.
+  const timeLeft = useCountdown(v?.deadline, v?.now ?? Date.now(), !!v?.paused, v?.time_left_ms)
+  const breakLeft = useCountdown(v?.break_until ?? undefined, v?.now ?? Date.now(), v?.phase !== 'break')
 
   // Clock runs out: ask the server, which ends the section (or the break).
   useEffect(() => {
